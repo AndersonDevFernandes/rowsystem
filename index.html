@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Cadastro de Produto - Demo</title>
+
+  <!-- pdfMake -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.68/pdfmake.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.68/vfs_fonts.js"></script>
+
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #1a1a1a;
+      --muted: #6c757d;
+      --primary: #007bff;
+      --primary-hover: #0056d2;
+      --danger: #dc3545;
+      --input-bg: #fff;
+      --border: #dee2e6;
+      --shadow: 0 2px 8px rgba(0,0,0,0.08);
+      --green: #18a058;
+    }
+
+    body.dark-mode {
+      --bg: #0d1117;
+      --card: #161b22;
+      --text: #e6edf3;
+      --muted: #9ca3af;
+      --primary: #2b8cff;
+      --primary-hover: #1e6fe0;
+      --danger: #ff6b6b;
+      --input-bg: #0d1117;
+      --border: #30363d;
+      --shadow: 0 2px 8px rgba(0,0,0,0.6);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; margin: 0; font-family: "Segoe UI", Roboto, Arial, sans-serif; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    /* LOGIN OVERLAY (bloqueia até autenticar) */
+    #loginOverlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.45);
+      z-index: 9999;
+    }
+
+    .login-box {
+      width: 360px;
+      background: var(--card);
+      padding: 22px;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .login-box h2 { margin: 0 0 12px 0; text-align: center; }
+    .login-box input { width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); }
+    .login-box button { width: 100%; padding: 10px; border-radius: 8px; border: none; background: var(--green); color: white; font-weight: 600; cursor: pointer; }
+    .login-box p.error { color: var(--danger); text-align: center; margin-top: 8px; }
+
+    /* LAYOUT principal: sidebar (form) + conteúdo (cards) */
+    .app {
+      display: flex;
+      height: 100vh;
+    }
+
+    .sidebar {
+      width: 360px;
+      padding: 20px;
+      border-right: 1px solid var(--border);
+      background: var(--card);
+      box-shadow: var(--shadow);
+      overflow: auto;
+    }
+
+    body.dark-mode .sidebar { background: var(--card); border-color: var(--border); }
+
+    .sidebar h2 { margin-top: 0; font-size: 1.4rem; text-align: left; }
+    .sidebar label { display:block; margin-bottom:10px; font-weight:500; }
+    .sidebar input, .sidebar select {
+      width: 100%;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+      margin-top:6px;
+      margin-bottom:12px;
+    }
+
+    .sidebar .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .btn {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 600;
+      margin: 6px 4px 6px 0;
+    }
+    .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .btn.danger { background: var(--danger); }
+
+    .dark-toggle { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+
+    /*área à direita - cards*/
+    .content {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 18px;
+      align-content: start;
+      background: transparent;
+    }
+
+    .product-card {
+      background: var(--card);
+      border: 3px solid var(--green);
+      padding: 14px;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      position: relative;
+      min-height: 120px;
+    }
+
+    .product-card h4 { margin: 0 0 6px 0; }
+    .product-card p { margin: 4px 0; color: var(--muted); }
+    .product-card .card-actions { display:flex; gap:8px; margin-top:10px; }
+    .product-card button { padding:6px 8px; border-radius:6px; border:none; cursor:pointer; }
+
+    .product-card .delete { background: var(--danger); color: white; }
+    .product-card .edit { background: #2b8cff; color: white; }
+
+    #valorTotalGeral { font-weight:700; margin-top: 10px; text-align: center; }
+
+    /* responsivo */
+    @media (max-width: 900px) {
+      .sidebar { width: 100%; position: relative; }
+      .app { flex-direction: column; }
+      .content { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Overlay de login -->
+  <div id="loginOverlay" aria-hidden="false">
+    <div class="login-box" role="dialog" aria-labelledby="loginTitle">
+      <h2 id="loginTitle">Área de Teste - Acesso Controlado</h2>
+      <input id="loginUser" placeholder="Usuário (ex: admin)" autocomplete="username">
+      <input id="loginPass" type="password" placeholder="Senha" autocomplete="current-password">
+      <button id="btnLogin">Entrar</button>
+      <p id="loginError" class="error" style="display:none"></p>
+      <p style="font-size:12px;color:var(--muted);margin-top:8px;text-align:center;">Credenciais de teste — não compartilhe.</p>
+    </div>
+  </div>
+
+  <!-- Aplicação -->
+  <div class="app" id="app" style="display:none;">
+    <!-- Sidebar / Formulário (mantive TODOS os campos do seu código inicial) -->
+    <aside class="sidebar" role="region" aria-label="Formulário de cadastro">
+      <h2>Cadastro de Produto</h2>
+
+      <div class="dark-toggle">
+        <input type="checkbox" id="toggleDark" />
+        <label for="toggleDark">Dark Mode</label>
+      </div>
+
+      <label>Cliente:
+        <input type="text" id="cliente" />
+      </label>
+
+      <label>Número do Pedido:
+        <input type="text" id="numeroProduto" />
+      </label>
+
+      <label>Código do Produto:
+        <input type="text" id="codigoProduto" />
+      </label>
+
+      <label>Nome do Produto:
+        <input type="text" id="nomeProduto" />
+      </label>
+
+      <label>Data:
+        <input type="date" id="data" />
+      </label>
+
+      <label>Unidade de Medida:
+        <select id="tipoValor">
+          <option value="metro">Metro</option>
+          <option value="centimetro">Centímetro</option>
+          <option value="peso">Peso</option>
+        </select>
+      </label>
+
+      <div class="row">
+        <label>Quantidade de Rolos:
+          <input type="number" id="quantidadeRolos" min="0" />
+        </label>
+
+        <label>Tamanho em Metros:
+          <input type="number" id="tamanhoMetros" step="0.01" min="0" />
+        </label>
+      </div>
+
+      <button type="button" class="btn" id="btnAdicionarRolo">Adicionar Rolo</button>
+
+      <ul id="listaRolos" style="margin:8px 0 16px 14px;color:var(--muted);"></ul>
+
+      <label>Valor Base (R$):
+        <input type="number" id="valorBase" step="0.01" min="0" />
+      </label>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+        <button type="button" class="btn" id="btnAdicionarProduto">Adicionar Produto</button>
+        <button type="button" class="btn ghost" id="btnLimpar">Limpar</button>
+        <button type="button" class="btn" id="btnExportPDF">Exportar em PDF</button>
+      </div>
+
+      <div style="margin-top:12px;">
+        <h3 id="valorTotalGeral">Valor Total Geral: R$ 0,00</h3>
+      </div>
+
+      <div style="margin-top:18px;">
+        <button type="button" class="btn ghost" id="btnLogout">Encerrar Sessão</button>
+      </div>
+    </aside>
+
+    <!-- Conteúdo / Cards -->
+    <main class="content" id="contentArea" role="main" aria-live="polite">
+      <!-- Cards adicionados aparecerão aqui -->
+    </main>
+  </div>
+
+<script>
+/* =========================
+   Autenticação (demo)
+   =========================
+   - Usuário: admin
+   - Senha: rolos2025
+   - Verificação por SHA-256 no cliente (apenas para demo). Em produção, autentique no servidor.
+*/
+const USERNAME_DEMO = 'admin';
+// SHA-256 da senha "rolos2025"
+const PASSWORD_HASH_DEMO = '33b24fad2c6c9492b3e3ef0d7c4ea7e751535cfdc24d46143ad8e7dbf3d873ca';
+
+// sessão em ms (3 dias)
+const SESSION_DURATION_MS = 3 * 24 * 60 * 60 * 1000;
+
+const loginOverlay = document.getElementById('loginOverlay');
+const btnLogin = document.getElementById('btnLogin');
+const loginError = document.getElementById('loginError');
+const appDiv = document.getElementById('app');
+
+async function sha256hex(message) {
+  const enc = new TextEncoder();
+  const data = enc.encode(message);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+function setSession() {
+  const expiresAt = Date.now() + SESSION_DURATION_MS;
+  localStorage.setItem('demo_session', JSON.stringify({ user: USERNAME_DEMO, expiresAt }));
+}
+
+function clearSession() {
+  localStorage.removeItem('demo_session');
+}
+
+function sessionIsValid() {
+  try {
+    const s = JSON.parse(localStorage.getItem('demo_session'));
+    return s && s.user === USERNAME_DEMO && s.expiresAt && Date.now() < s.expiresAt;
+  } catch (e) { return false; }
+}
+
+function unlockApp() {
+  loginOverlay.style.display = 'none';
+  loginOverlay.setAttribute('aria-hidden','true');
+  appDiv.style.display = 'flex';
+}
+
+function lockApp() {
+  loginOverlay.style.display = 'flex';
+  loginOverlay.setAttribute('aria-hidden','false');
+  appDiv.style.display = 'none';
+}
+
+async function tryAutoLogin() {
+  if (sessionIsValid()) {
+    unlockApp();
+  } else {
+    lockApp();
+  }
+}
+
+btnLogin.addEventListener('click', async () => {
+  loginError.style.display = 'none';
+  const user = document.getElementById('loginUser').value.trim();
+  const pass = document.getElementById('loginPass').value || '';
+  if (!user || !pass) {
+    loginError.innerText = 'Informe usuário e senha.';
+    loginError.style.display = 'block';
+    return;
+  }
+  if (user !== USERNAME_DEMO) {
+    loginError.innerText = 'Usuário não encontrado.';
+    loginError.style.display = 'block';
+    return;
+  }
+  const hash = await sha256hex(pass);
+  if (hash === PASSWORD_HASH_DEMO) {
+    setSession();
+    unlockApp();
+  } else {
+    loginError.innerText = 'Senha incorreta.';
+    loginError.style.display = 'block';
+  }
+});
+
+document.getElementById('btnLogout').addEventListener('click', () => {
+  clearSession();
+  // recarregar para forçar login
+  location.reload();
+});
+
+// checa sessão a cada 30s para auto lock se expirar
+setInterval(() => { if (!sessionIsValid()) lockApp(); }, 30_000);
+tryAutoLogin();
+
+/* =========================
+   Dark mode persistente
+   ========================= */
+const toggleDark = document.getElementById('toggleDark');
+document.addEventListener('DOMContentLoaded', () => {
+  if (localStorage.getItem('darkMode') === 'true') {
+    document.body.classList.add('dark-mode');
+    toggleDark.checked = true;
+  }
+});
+
+toggleDark.addEventListener('change', function() {
+  document.body.classList.toggle('dark-mode', this.checked);
+  localStorage.setItem('darkMode', this.checked);
+});
+
+/* =========================
+   Lógica do formulário e cards
+   ========================= */
+
+let rolosTemp = [];      // rolos adicionados temporariamente ao preencher o produto
+let modais = [];         // produtos adicionados (mesma estrutura que você usava)
+let editIndex = -1;      // se >=0 indica que estamos editando o produto no índice correspondente
+
+// helpers
+function formatarMoeda(valor) {
+  return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+// elementos
+const listaRolosEl = document.getElementById('listaRolos');
+const contentArea = document.getElementById('contentArea');
+const valorTotalGeralEl = document.getElementById('valorTotalGeral');
+
+// adicionar rolo
+document.getElementById('btnAdicionarRolo').addEventListener('click', () => {
+  const qtd = parseFloat(document.getElementById('quantidadeRolos').value);
+  const tam = parseFloat(document.getElementById('tamanhoMetros').value);
+  if (!isFinite(qtd) || !isFinite(tam) || qtd <= 0 || tam <= 0) {
+    alert('Informe quantidade e tamanho válidos para o rolo.');
+    return;
+  }
+  rolosTemp.push({ qtd, tam });
+  exibirRolosTemp();
+  document.getElementById('quantidadeRolos').value = '';
+  document.getElementById('tamanhoMetros').value = '';
+});
+
+// mostra lista de rolos temporários
+function exibirRolosTemp() {
+  listaRolosEl.innerHTML = '';
+  rolosTemp.forEach((r, i) => {
+    const li = document.createElement('li');
+    li.style.marginBottom = '6px';
+    li.innerHTML = `${r.qtd} rolos de ${r.tam}m &nbsp; <button style="padding:3px 7px;border-radius:6px;border:none;background:#d33;color:white;cursor:pointer;" onclick="removerRolo(${i})">X</button>`;
+    listaRolosEl.appendChild(li);
+  });
+}
+window.removerRolo = function(i) {
+  rolosTemp.splice(i,1);
+  exibirRolosTemp();
+};
+
+// limpar rolos
+document.getElementById('btnLimpar').addEventListener('click', () => {
+  rolosTemp = [];
+  exibirRolosTemp();
+  // limpar campos do formulário também
+  document.getElementById('cliente').value = '';
+  document.getElementById('numeroProduto').value = '';
+  document.getElementById('codigoProduto').value = '';
+  document.getElementById('nomeProduto').value = '';
+  document.getElementById('data').value = '';
+  document.getElementById('tipoValor').value = 'metro';
+  document.getElementById('valorBase').value = '';
+  editIndex = -1;
+  document.getElementById('btnAdicionarProduto').innerText = 'Adicionar Produto';
+});
+
+// adicionar produto (ou salvar edição)
+document.getElementById('btnAdicionarProduto').addEventListener('click', () => {
+  const cliente = document.getElementById('cliente').value;
+  const numeroProduto = document.getElementById('numeroProduto').value;
+  const codigoProduto = document.getElementById('codigoProduto').value;
+  const nomeProduto = document.getElementById('nomeProduto').value;
+  const data = document.getElementById('data').value;
+  const unidade = document.getElementById('tipoValor').value;
+  const valorBase = parseFloat(document.getElementById('valorBase').value) || 0;
+
+  // calcula metros totais
+  let metrosTotal = 0;
+  rolosTemp.forEach(r => {
+    metrosTotal += (Number(r.qtd) || 0) * (Number(r.tam) || 0);
+  });
+
+  const rawTotal = valorBase * metrosTotal;
+  const valorTotal = Number(Number(rawTotal || 0).toFixed(2));
+
+  if (!nomeProduto) { alert('Informe o nome do produto.'); return; }
+  // (para ser flexível, não exigimos todos os campos; só o nome pelo menos)
+
+  const dados = { cliente, numeroProduto, codigoProduto, nomeProduto, data, unidade, rolos: [...rolosTemp], valorBase: Number(valorBase||0), valorTotal };
+
+  if (editIndex >= 0) {
+    // salvar edição
+    modais[editIndex] = dados;
+    editIndex = -1;
+    document.getElementById('btnAdicionarProduto').innerText = 'Adicionar Produto';
+  } else {
+    // novo produto
+    modais.push(dados);
+  }
+
+  // reset
+  rolosTemp = [];
+  exibirRolosTemp();
+  document.getElementById('cliente').value = '';
+  document.getElementById('numeroProduto').value = '';
+  document.getElementById('codigoProduto').value = '';
+  document.getElementById('nomeProduto').value = '';
+  document.getElementById('data').value = '';
+  document.getElementById('tipoValor').value = 'metro';
+  document.getElementById('valorBase').value = '';
+
+  exibirModais();
+});
+
+// excluir produto
+window.excluirModal = function(index) {
+  if (!confirm('Remover este produto?')) return;
+  modais.splice(index,1);
+  exibirModais();
+};
+
+// editar produto
+window.editarModal = function(index) {
+  const m = modais[index];
+  if (!m) return;
+  // popular formulário com os dados do produto
+  document.getElementById('cliente').value = m.cliente || '';
+  document.getElementById('numeroProduto').value = m.numeroProduto || '';
+  document.getElementById('codigoProduto').value = m.codigoProduto || '';
+  document.getElementById('nomeProduto').value = m.nomeProduto || '';
+  document.getElementById('data').value = m.data || '';
+  document.getElementById('tipoValor').value = m.unidade || 'metro';
+  document.getElementById('valorBase').value = (m.valorBase || 0);
+  rolosTemp = m.rolos ? JSON.parse(JSON.stringify(m.rolos)) : [];
+  exibirRolosTemp();
+  editIndex = index;
+  document.getElementById('btnAdicionarProduto').innerText = 'Salvar Alterações';
+  // scroll to top so user sees the form (useful on small screens)
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+// render dos cards (modais)
+function exibirModais() {
+  contentArea.innerHTML = '';
+  let somaTotal = 0;
+
+  modais.forEach((m, i) => {
+    somaTotal += Number(m.valorTotal) || 0;
+
+    const card = document.createElement('article');
+    card.className = 'product-card';
+    card.innerHTML = `
+      <h4>${escapeHtml(m.nomeProduto || 'Produto')}</h4>
+      <p><strong>Cliente:</strong> ${escapeHtml(m.cliente || '-')}</p>
+      <p><strong>Número do Pedido:</strong> ${escapeHtml(m.numeroProduto || '-')}</p>
+      <p><strong>Código:</strong> ${escapeHtml(m.codigoProduto || '-')}</p>
+      <p><strong>Data:</strong> ${escapeHtml(m.data || '-')}</p>
+      <p><strong>Unidade:</strong> ${escapeHtml(m.unidade || '-')}</p>
+      <p><strong>Rolos:</strong><br>${m.rolos.map(r => `${r.qtd} x ${r.tam}m`).join('<br>')}</p>
+      <p><strong>Valor Base:</strong> ${formatarMoeda(m.valorBase)}</p>
+      <p><strong>Valor Total Produto:</strong> ${formatarMoeda(m.valorTotal)}</p>
+      <div class="card-actions">
+        <button class="edit" onclick="editarModal(${i})">Editar</button>
+        <button class="delete" onclick="excluirModal(${i})">Excluir</button>
+      </div>
+    `;
+    contentArea.appendChild(card);
+  });
+
+  valorTotalGeralEl.innerText = 'Valor Total Geral: ' + formatarMoeda(somaTotal);
+}
+
+/* =========================
+   Exportar PDF (pdfMake)
+   ========================= */
+document.getElementById('btnExportPDF').addEventListener('click', imprimirPDF);
+
+function imprimirPDF() {
+  if (modais.length === 0) {
+    alert('Adicione pelo menos um produto antes de exportar para PDF.');
+    return;
+  }
+
+  if (typeof pdfMake === 'undefined') {
+    alert('pdfMake não foi carregado. Verifique a internet ou os scripts.');
+    return;
+  }
+
+  try {
+    const docDefinition = {
+      content: [
+        { text: 'Relatório de Produtos', style: 'header' },
+        { text: `Data: ${new Date().toLocaleDateString('pt-BR')}`, style: 'subheader' },
+        { text: '\n' }
+      ],
+      styles: {
+        header: { fontSize: 18, bold: true, margin: [0,0,0,10] },
+        subheader: { fontSize: 12, margin: [0,0,0,10] },
+        produto: { margin: [0,0,0,8] },
+        total: { fontSize: 14, bold: true, alignment: 'right', margin: [0,6,0,0] }
+      }
+    };
+
+    modais.forEach(m => {
+      const body = [
+        [{ text: 'Produto', bold: true }, m.nomeProduto || '-'],
+        [{ text: 'Cliente', bold: true }, m.cliente || '-'],
+        [{ text: 'Número do Pedido', bold: true }, m.numeroProduto || '-'],
+        [{ text: 'Código', bold: true }, m.codigoProduto || '-'],
+        [{ text: 'Data', bold: true }, m.data || '-'],
+        [{ text: 'Unidade', bold: true }, m.unidade || '-'],
+        [{ text: 'Rolos', bold: true }, m.rolos.map(r => `${r.qtd} x ${r.tam}m`).join(', ')],
+        [{ text: 'Valor Base', bold: true }, formatarMoeda(m.valorBase)],
+        [{ text: 'Valor Total Produto', bold: true }, formatarMoeda(m.valorTotal)]
+      ];
+
+      docDefinition.content.push({
+        style: 'produto',
+        table: { widths: ['*', 'auto'], body },
+        layout: 'noBorders'
+      });
+      docDefinition.content.push({ text: '\n' });
+    });
+
+    const somaTotal = modais.reduce((acc,m) => acc + (Number(m.valorTotal) || 0), 0);
+
+    docDefinition.content.push({ text: `Valor Total Geral: ${formatarMoeda(somaTotal)}`, style: 'total' });
+
+    const filename = `relatorio_produtos_${new Date().toISOString().split('T')[0]}.pdf`;
+    pdfMake.createPdf(docDefinition).download(filename);
+
+  } catch (error) {
+    console.error('Erro ao gerar PDF:', error);
+    alert('Ocorreu um erro ao gerar o PDF. Veja o console para detalhes.');
+  }
+}
+
+/* =========================
+   Utility: escape HTML to avoid injection when rendering in innerHTML
+   ========================= */
+function escapeHtml(text) {
+  if (text === undefined || text === null) return '';
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+/* =========================
+   Inicialização: exibirModais vazio e estado darkMode
+   ========================= */
+exibirModais();
+</script>
+</body>
+</html>
